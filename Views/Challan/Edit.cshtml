@@ -1625,12 +1625,6 @@
 
         function removeRow(btn) {
             var $row = $(btn).closest("tr");
-            var bid = parseInt($row.find(".bilty-id").val(), 10);
-            if (bid && bid > 0) {
-                // Free the bilty in DB strictly by biltyId
-                $.post('/Challan/UpdateBiltyDescYn', { biltyId: bid, descYn: 'N' });
-            }
-
             $row.remove();
             reindexRows();
             calculateTotals();
@@ -1768,43 +1762,6 @@
             $(document).on("input change", ".col-search", handleColumnSearch);
 
             // Handle manual check/uncheck for Bilties with DescYN = Y / N
-            $(document).on('change', '.bilty-check', function () {
-                var $chk = $(this);
-                var bid = parseInt($chk.data('id') || $chk.attr('data-id'), 10);
-                var isChecked = $chk.is(':checked');
-                var currentDescYn = ($chk.data('descyn') || "").toString().trim().toUpperCase();
-                var vNo = ($('#Head_VehicleNo').val() || $('#VehicleNo').val() || '').trim();
-                var cId = parseInt($('#Head_Id').val() || 0, 10);
-
-                if (!isChecked && currentDescYn === 'Y' && bid > 0) {
-                    $.post('/Challan/UpdateBiltyDescYn', { biltyId: bid, descYn: 'N' }, function (res) {
-                        if (res && res.success) {
-                            $chk.data('descyn', 'N');
-                            $chk.data('inchallan', false);
-                            var $tr = $chk.closest('tr');
-                            $tr.attr('data-descyn', 'N');
-                            $tr.data('descyn', 'N');
-                            $tr.data('inchallan', false);
-                            $tr.find('.inchallan-badge').remove();
-                            $tr.find('td:eq(1)').append('<span class="badge bg-info ms-1 inchallan-badge" title="Freed (DescYN: N)"><i class="fa fa-unlock me-1"></i>Freed (DescYN: N)</span>');
-                        }
-                    });
-                } else if (isChecked && currentDescYn === 'N' && bid > 0) {
-                    $.post('/Challan/UpdateBiltyDescYn', { biltyId: bid, descYn: 'Y', vehicleNo: vNo, challanId: cId }, function (res) {
-                        if (res && res.success) {
-                            $chk.data('descyn', 'Y');
-                            $chk.data('inchallan', true);
-                            var $tr = $chk.closest('tr');
-                            $tr.attr('data-descyn', 'Y');
-                            $tr.data('descyn', 'Y');
-                            $tr.data('inchallan', true);
-                            $tr.find('.inchallan-badge').remove();
-                            $tr.find('td:eq(1)').append('<span class="badge bg-warning text-dark ms-1 inchallan-badge" title="DescYN: Y"><i class="fa fa-tag me-1"></i>DescYN: Y</span>');
-                        }
-                    });
-                }
-            });
-
             // Ensure at least one row exists if empty
             if ($("#tbodyItems tr").not("#noDataRow").length === 0) {
                 addRow();

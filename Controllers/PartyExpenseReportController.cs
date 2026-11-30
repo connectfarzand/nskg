@@ -267,13 +267,28 @@ namespace Nskg.Controllers
                             ISNULL(a.VONO, '') AS DocNo,
                             ISNULL(a.VOTYPE, '') AS Votype,
                             COALESCE(NULLIF(RTRIM(LTRIM(a.INVNO)), ''), CASE WHEN a.BILNO IS NOT NULL AND a.BILNO <> 0 AND a.VOTYPE IN ('AD', 'CB') THEN CAST(CAST(a.BILNO AS BIGINT) AS VARCHAR(50)) ELSE NULL END, '') AS CommNo,
-                            CASE WHEN a.BILLTINO IS NOT NULL AND a.BILLTINO <> 0 THEN CAST(CAST(a.BILLTINO AS BIGINT) AS VARCHAR(50)) ELSE NULL END AS BillTiNo,
+                            COALESCE(
+                                CASE WHEN a.BILLTINO IS NOT NULL AND a.BILLTINO <> 0 THEN CAST(CAST(a.BILLTINO AS BIGINT) AS VARCHAR(50)) ELSE NULL END,
+                                CASE WHEN a.VOTYPE = 'CL' THEN 
+                                    (SELECT TOP 1 CAST(CAST(c.PExpBilti AS BIGINT) AS VARCHAR(50)) FROM CHALLANHEAD c WHERE c.DocNo = a.VONO AND (c.CompanyId = TRY_CAST(a.COCODE AS INT) OR (a.COCODE IN ('01', '1006') AND c.CompanyId IN (1, 1006))) AND c.IsDeleted = 0 AND c.PExpBilti IS NOT NULL AND c.PExpBilti <> 0)
+                                ELSE NULL END,
+                                CASE WHEN a.BILNO IS NOT NULL AND a.BILNO <> 0 THEN CAST(CAST(a.BILNO AS BIGINT) AS VARCHAR(50)) ELSE NULL END,
+                                ''
+                            ) AS BillTiNo,
                             CASE WHEN a.BILNO IS NOT NULL AND a.BILNO <> 0 THEN CAST(CAST(a.BILNO AS BIGINT) AS VARCHAR(50)) ELSE NULL END AS BilNo,
                             CASE 
                                 WHEN a.VOTYPE = 'CL' THEN COALESCE(NULLIF(RTRIM(LTRIM(a.VEHICLENO)), ''), NULLIF(RTRIM(LTRIM(a.NARRATION)), ''), '')
                                 ELSE ISNULL(RTRIM(LTRIM(a.VEHICLENO)), '')
                             END AS VehicleNo,
-                            ISNULL(a.STATION, '') AS Station,
+                            CASE 
+                                WHEN a.VOTYPE = 'CL' AND (a.STATION LIKE 'Challan No.%' OR a.STATION IS NULL OR a.STATION = '') THEN
+                                    COALESCE(
+                                        (SELECT TOP 1 c.Station FROM CHALLANHEAD c WHERE c.DocNo = a.VONO AND (c.CompanyId = TRY_CAST(a.COCODE AS INT) OR (a.COCODE IN ('01', '1006') AND c.CompanyId IN (1, 1006))) AND c.IsDeleted = 0),
+                                        a.STATION,
+                                        ''
+                                    )
+                                ELSE ISNULL(a.STATION, '')
+                            END AS Station,
                             CASE 
                                 WHEN a.VOTYPE = 'CL' THEN ISNULL(a.INAME, '')
                                 ELSE ISNULL(a.INAME, ISNULL(a.NARRATION, ''))
@@ -298,9 +313,20 @@ namespace Nskg.Controllers
                           )
                           AND (
                               @BiltyNo = '' 
-                              OR RTRIM(LTRIM(ISNULL(a.INVNO, ''))) = @BiltyNo 
-                              OR (a.VOTYPE IN ('AD', 'CB') AND CAST(a.BILNO AS VARCHAR) = @BiltyNo)
-                              OR (TRY_CAST(@BiltyNo AS BIGINT) IS NOT NULL AND (TRY_CAST(a.INVNO AS BIGINT) = TRY_CAST(@BiltyNo AS BIGINT) OR (a.VOTYPE IN ('AD', 'CB') AND a.BILNO = TRY_CAST(@BiltyNo AS BIGINT))))
+                              OR (a.BILLTINO IS NOT NULL AND (CAST(CAST(a.BILLTINO AS BIGINT) AS VARCHAR) = @BiltyNo OR (TRY_CAST(@BiltyNo AS BIGINT) IS NOT NULL AND TRY_CAST(a.BILLTINO AS BIGINT) = TRY_CAST(@BiltyNo AS BIGINT))))
+                              OR (a.BILNO IS NOT NULL AND (CAST(CAST(a.BILNO AS BIGINT) AS VARCHAR) = @BiltyNo OR (TRY_CAST(@BiltyNo AS BIGINT) IS NOT NULL AND TRY_CAST(a.BILNO AS BIGINT) = TRY_CAST(@BiltyNo AS BIGINT))))
+                              OR (a.VOTYPE = 'CL' AND EXISTS (
+                                  SELECT 1 FROM CHALLANHEAD c 
+                                  WHERE c.DocNo = a.VONO 
+                                    AND (c.CompanyId = TRY_CAST(a.COCODE AS INT) OR (a.COCODE IN ('01', '1006') AND c.CompanyId IN (1, 1006)))
+                                    AND c.IsDeleted = 0 
+                                    AND (
+                                        TRY_CAST(c.PExpBilti AS BIGINT) = TRY_CAST(@BiltyNo AS BIGINT) 
+                                        OR TRY_CAST(c.PExpBilti2 AS BIGINT) = TRY_CAST(@BiltyNo AS BIGINT) 
+                                        OR TRY_CAST(c.PExpBilti3 AS BIGINT) = TRY_CAST(@BiltyNo AS BIGINT)
+                                    )
+                              ))
+                              OR RTRIM(LTRIM(ISNULL(a.INVNO, ''))) = @BiltyNo
                           )
                     )
                     SELECT 
@@ -403,7 +429,7 @@ namespace Nskg.Controllers
             sb.Append($"<h3>PARTY / EXPENSE LEDGER</h3>");
             string extraFilters = "";
             if (!string.IsNullOrWhiteSpace(vehicleNo)) extraFilters += $" &nbsp;|&nbsp; Vehicle: <b>{vehicleNo}</b>";
-            if (!string.IsNullOrWhiteSpace(biltyNo)) extraFilters += $" &nbsp;|&nbsp; Commission No: <b>{biltyNo}</b>";
+            if (!string.IsNullOrWhiteSpace(biltyNo)) extraFilters += $" &nbsp;|&nbsp; Bilty No: <b>{biltyNo}</b>";
             sb.Append($"<p>Account: <b>{(string.IsNullOrEmpty(accode) ? "ALL ACCOUNTS" : accode + " - " + accName)}</b> &nbsp;|&nbsp; Period: <b>{effFromDate:dd-MMM-yyyy}</b> to <b>{effToDate:dd-MMM-yyyy}</b>{extraFilters}</p>");
             sb.Append("</div>");
 
@@ -413,7 +439,7 @@ namespace Nskg.Controllers
             sb.Append("<th style='width:75px;'>Date</th>");
             sb.Append("<th style='width:65px;'>Doc No</th>");
             sb.Append("<th style='width:45px;' class='center'>Type</th>");
-            sb.Append("<th style='width:70px;' class='center'>Comm Book</th>");
+            sb.Append("<th style='width:70px;' class='center'>Bilty No</th>");
             sb.Append("<th style='width:85px;'>Vehicle No</th>");
             sb.Append("<th>Station</th>");
             sb.Append("<th>Item / Narration</th>");
@@ -447,7 +473,7 @@ namespace Nskg.Controllers
                 sb.Append($"<td>{docDate}</td>");
                 sb.Append($"<td>{row["DocNo"]}</td>");
                 sb.Append($"<td class='center'>{row["Votype"]}</td>");
-                sb.Append($"<td class='center bold'>{row["CommNo"]}</td>");
+                sb.Append($"<td class='center bold'>{row["BillTiNo"]}</td>");
                 sb.Append($"<td class='bold'>{row["VehicleNo"]}</td>");
                 sb.Append($"<td>{row["Station"]}</td>");
                 sb.Append($"<td>{row["INAME"]}</td>");
@@ -572,7 +598,7 @@ namespace Nskg.Controllers
                 sb.AppendLine("\"PARTY EXPENSE LEDGER REPORT\"");
                 sb.AppendLine($"\"Account:\",\"{accode}\",\"From:\",\"{effFromDate:dd-MM-yyyy}\",\"To:\",\"{effToDate:dd-MM-yyyy}\"");
                 sb.AppendLine();
-                sb.AppendLine("Doc.Date,Company,Doc. #,Typ,Comm Book,Vehicle No,Station,Party name / Item,DEBIT,CREDIT,BALANCE");
+                sb.AppendLine("Doc.Date,Company,Doc. #,Typ,Bilty No,Vehicle No,Station,Party name / Item,DEBIT,CREDIT,BALANCE");
 
                 foreach (DataRow row in dt.Rows)
                 {
@@ -580,7 +606,7 @@ namespace Nskg.Controllers
                     string companyShort = EscapeCsv(row["CompanyShort"]?.ToString() ?? "");
                     string docNo = EscapeCsv(row["DocNo"]?.ToString() ?? "");
                     string votype = EscapeCsv(row["Votype"]?.ToString() ?? "");
-                    string commNo = EscapeCsv(row["CommNo"]?.ToString() ?? "");
+                    string biltyNoCol = EscapeCsv(row["BillTiNo"]?.ToString() ?? "");
                     string vNo = EscapeCsv(row["VehicleNo"]?.ToString() ?? "");
                     string station = EscapeCsv(row["Station"]?.ToString() ?? "");
                     string iname = EscapeCsv(row["INAME"]?.ToString() ?? "");
@@ -588,7 +614,7 @@ namespace Nskg.Controllers
                     string credit = row["Credit"] != DBNull.Value && row["Credit"] != null ? Convert.ToDecimal(row["Credit"]).ToString("#,##0.00") : "0.00";
                     string balance = row["Balance"] != DBNull.Value && row["Balance"] != null ? Convert.ToDecimal(row["Balance"]).ToString("#,##0.00") : "0.00";
 
-                    sb.AppendLine($"{docDate},{companyShort},{docNo},{votype},{commNo},{vNo},{station},{iname},{debit},{credit},{balance}");
+                    sb.AppendLine($"{docDate},{companyShort},{docNo},{votype},{biltyNoCol},{vNo},{station},{iname},{debit},{credit},{balance}");
                 }
 
                 byte[] bytes = Encoding.UTF8.GetBytes(sb.ToString());

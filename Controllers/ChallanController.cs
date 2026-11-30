@@ -417,11 +417,41 @@ namespace Nskg.Controllers
                             originalBilty = _context.IssHead.FirstOrDefault(b => b.Id == item.BiltyId.Value);
                         }
 
-                        // 2. Lookup by DCNo (DocNo of IssHead)
+                        // 2. Lookup by DCNo (DocNo of IssHead) with Company and BiltyNo/CusName validation
                         if (originalBilty == null && !string.IsNullOrWhiteSpace(item.DCNo))
                         {
                             var dc = item.DCNo.Trim();
-                            originalBilty = _context.IssHead.FirstOrDefault(b => b.DocNo == dc);
+                            var candidates = _context.IssHead
+                                .Where(b => !b.IsDeleted && (model.Head.CompanyId <= 0 || b.CompanyId == model.Head.CompanyId) && b.DocNo == dc)
+                                .ToList();
+
+                            if (candidates.Count == 1)
+                            {
+                                originalBilty = candidates[0];
+                            }
+                            else if (candidates.Count > 1)
+                            {
+                                decimal? targetBiltyNo = null;
+                                if (!string.IsNullOrWhiteSpace(item.BillTiNo) && decimal.TryParse(item.BillTiNo.Trim(), out var pB))
+                                    targetBiltyNo = pB;
+                                else if (!string.IsNullOrWhiteSpace(item.BilNo) && decimal.TryParse(item.BilNo.Trim(), out var pBil))
+                                    targetBiltyNo = pBil;
+
+                                if (targetBiltyNo.HasValue)
+                                {
+                                    originalBilty = candidates.FirstOrDefault(b => b.BillTiNo == targetBiltyNo.Value || b.BilNo == targetBiltyNo.Value);
+                                }
+
+                                if (originalBilty == null && !string.IsNullOrWhiteSpace(item.CusName))
+                                {
+                                    originalBilty = candidates.FirstOrDefault(b => string.Equals(b.CusName?.Trim(), item.CusName.Trim(), StringComparison.OrdinalIgnoreCase));
+                                }
+
+                                if (originalBilty == null)
+                                {
+                                    originalBilty = candidates.FirstOrDefault(b => b.ChallanId == null || b.DescYN != "Y") ?? candidates.Last();
+                                }
+                            }
                         }
 
                         // 3. Fallback: Lookup by BillTiNo (numeric match)
@@ -429,7 +459,10 @@ namespace Nskg.Controllers
                         {
                             if (decimal.TryParse(item.BillTiNo.Trim(), out var bVal))
                             {
-                                originalBilty = _context.IssHead.FirstOrDefault(b => b.BillTiNo == bVal || b.BilNo == bVal);
+                                originalBilty = _context.IssHead.FirstOrDefault(b => !b.IsDeleted 
+                                    && (model.Head.CompanyId <= 0 || b.CompanyId == model.Head.CompanyId)
+                                    && (b.BillTiNo == bVal || b.BilNo == bVal)
+                                    && (b.ChallanId == null || b.DescYN != "Y"));
                             }
                         }
 
@@ -438,7 +471,10 @@ namespace Nskg.Controllers
                         {
                             if (decimal.TryParse(item.BilNo.Trim(), out var bilVal))
                             {
-                                originalBilty = _context.IssHead.FirstOrDefault(b => b.BilNo == bilVal || b.BillTiNo == bilVal);
+                                originalBilty = _context.IssHead.FirstOrDefault(b => !b.IsDeleted 
+                                    && (model.Head.CompanyId <= 0 || b.CompanyId == model.Head.CompanyId)
+                                    && (b.BilNo == bilVal || b.BillTiNo == bilVal)
+                                    && (b.ChallanId == null || b.DescYN != "Y"));
                             }
                         }
 
@@ -1056,14 +1092,47 @@ namespace Nskg.Controllers
                     if (bilty == null && !string.IsNullOrWhiteSpace(detail.DCNo))
                     {
                         var dc = detail.DCNo.Trim();
-                        bilty = _context.IssHead.FirstOrDefault(b => b.DocNo == dc);
+                        var candidates = _context.IssHead
+                            .Where(b => !b.IsDeleted && (head.CompanyId <= 0 || b.CompanyId == head.CompanyId) && b.DocNo == dc)
+                            .ToList();
+
+                        if (candidates.Count == 1)
+                        {
+                            bilty = candidates[0];
+                        }
+                        else if (candidates.Count > 1)
+                        {
+                            decimal? targetBiltyNo = null;
+                            if (!string.IsNullOrWhiteSpace(detail.BillTiNo) && decimal.TryParse(detail.BillTiNo.Trim(), out var pB))
+                                targetBiltyNo = pB;
+                            else if (!string.IsNullOrWhiteSpace(detail.BilNo) && decimal.TryParse(detail.BilNo.Trim(), out var pBil))
+                                targetBiltyNo = pBil;
+
+                            if (targetBiltyNo.HasValue)
+                            {
+                                bilty = candidates.FirstOrDefault(b => b.BillTiNo == targetBiltyNo.Value || b.BilNo == targetBiltyNo.Value);
+                            }
+
+                            if (bilty == null && !string.IsNullOrWhiteSpace(detail.CusName))
+                            {
+                                bilty = candidates.FirstOrDefault(b => string.Equals(b.CusName?.Trim(), detail.CusName.Trim(), StringComparison.OrdinalIgnoreCase));
+                            }
+
+                            if (bilty == null)
+                            {
+                                bilty = candidates.FirstOrDefault(b => b.ChallanId == null || b.DescYN != "Y") ?? candidates.Last();
+                            }
+                        }
                     }
 
                     if (bilty == null && !string.IsNullOrWhiteSpace(detail.BillTiNo))
                     {
                         if (decimal.TryParse(detail.BillTiNo.Trim(), out var bVal))
                         {
-                            bilty = _context.IssHead.FirstOrDefault(b => b.BillTiNo == bVal || b.BilNo == bVal);
+                            bilty = _context.IssHead.FirstOrDefault(b => !b.IsDeleted 
+                                && (head.CompanyId <= 0 || b.CompanyId == head.CompanyId)
+                                && (b.BillTiNo == bVal || b.BilNo == bVal)
+                                && (b.ChallanId == null || b.DescYN != "Y"));
                         }
                     }
 
@@ -1071,7 +1140,10 @@ namespace Nskg.Controllers
                     {
                         if (decimal.TryParse(detail.BilNo.Trim(), out var bilVal))
                         {
-                            bilty = _context.IssHead.FirstOrDefault(b => b.BilNo == bilVal || b.BillTiNo == bilVal);
+                            bilty = _context.IssHead.FirstOrDefault(b => !b.IsDeleted 
+                                && (head.CompanyId <= 0 || b.CompanyId == head.CompanyId)
+                                && (b.BilNo == bilVal || b.BillTiNo == bilVal)
+                                && (b.ChallanId == null || b.DescYN != "Y"));
                         }
                     }
 

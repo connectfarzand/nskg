@@ -98,10 +98,10 @@
                         </select>
                     </div>
 
-                    <!-- Commission No -->
+                    <!-- Bilty No -->
                     <div class="col-md-2">
-                        <label class="form-label fw-semibold small text-secondary">Commission No</label>
-                        <input type="text" class="form-control form-control-sm" name="biltyNo" value="@biltyNoValue" placeholder="e.g. 5432" />
+                        <label class="form-label fw-semibold small text-secondary">Bilty No</label>
+                        <input type="text" class="form-control form-control-sm" name="biltyNo" value="@biltyNoValue" placeholder="e.g. 6030" />
                     </div>
 
                     <!-- From Date -->
@@ -170,7 +170,7 @@
         <!-- REPORT IFRAME -->
         <div class="card-body p-0">
             <iframe id="reportFrame"
-                    style="width:100%; height:750px; border:none;"></iframe>
+                    style="width:100%; height:750px; border:none; display:none;"></iframe>
         </div>
     </div>
 
@@ -225,7 +225,7 @@
             var toDate = $('input[name="toDate"]').val() || '';
 
             if (!accode && !vehicleNo && !biltyNo) {
-                alert("Please select a Party / Account, Vehicle No, or enter a Commission No.");
+                alert("Please select a Party / Account, Vehicle No, or enter a Bilty No.");
                 return;
             }
 
@@ -236,7 +236,7 @@
 
             $('#reportCard').show();
             $('#reportLoader').show();
-            $('#reportFrame').show();
+            $('#reportFrame').hide();
 
             // Smooth scroll down to preview
             $('html, body').animate({
@@ -251,17 +251,18 @@
                 + '&vehicleNo=' + encodeURIComponent(vehicleNo)
                 + '&biltyNo=' + encodeURIComponent(biltyNo);
 
-            var frame = document.getElementById('reportFrame');
-            if (frame) {
-                frame.onload = function () {
-                    $('#reportLoader').hide();
-                };
-                frame.src = url;
-            }
-
-            setTimeout(function () {
+            var safetyTimeout = setTimeout(function () {
                 $('#reportLoader').hide();
-            }, 2500);
+                $('#reportFrame').show();
+            }, 60000);
+
+            $('#reportFrame').off('load').on('load', function () {
+                clearTimeout(safetyTimeout);
+                $('#reportLoader').hide();
+                $('#reportFrame').fadeIn(200);
+            });
+
+            $('#reportFrame').attr('src', url);
         }
 
         function printReportFrame() {

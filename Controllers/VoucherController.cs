@@ -346,7 +346,7 @@ namespace Nskg.Controllers
                 _context.SaveChanges();
 
                 vm.Details = vm.Details
-                    .Where(x => (x.Dramt ?? 0) != 0 || (x.Cramt ?? 0) != 0)
+                    .Where(x => (x.Dramt ?? 0) != 0 || (x.Cramt ?? 0) != 0 || (x.Ptax ?? 0) != 0)
                     .ToList();
 
                 foreach (var d in vm.Details)
@@ -682,9 +682,9 @@ namespace Nskg.Controllers
                 var setting = _context.VoucherTypeSettings
                    .FirstOrDefault(x => x.Code == oldType);
 
-                // Filter details that have an account selected and either debit or credit amount
+                // Filter details that have an account selected and either debit, credit, or tax amount
                 var submittedDetails = (vm.Details ?? new List<VoDet>())
-                    .Where(x => x.gl3Id != null && x.gl3Id > 0 && ((x.Dramt ?? 0) != 0 || (x.Cramt ?? 0) != 0))
+                    .Where(x => x.gl3Id != null && x.gl3Id > 0 && ((x.Dramt ?? 0) != 0 || (x.Cramt ?? 0) != 0 || (x.Ptax ?? 0) != 0))
                     .ToList();
 
                 if (setting != null && setting.AutoBalance)

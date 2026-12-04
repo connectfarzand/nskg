@@ -11,7 +11,7 @@ namespace Nskg.Controllers
     [Authorize(Roles = "Admin")]
     public class AccountCategoryController : Controller
     {
-        private readonly IUnitOfWork _unitOfWork;
+        private readonly IUnitOfWork _unitOfWork; 
         private readonly IAuditService _audit; // ✅ ADD
 
         public AccountCategoryController(IUnitOfWork unitOfWork, IAuditService audit)
